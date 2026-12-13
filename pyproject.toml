@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netstatus"
+version = "0.1.0"
+description = "A pretty, real-time network speed monitor for the terminal."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = [
+    "psutil>=5.9",
+    "rich>=13.0",
+    "click>=8.0",
+]
+
+[project.scripts]
+netstatus = "netstatus.cli:main"
+
+[tool.setuptools]
+packages = ["netstatus"]
