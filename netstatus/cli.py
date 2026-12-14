@@ -275,7 +275,10 @@ def _run_dashboard(ctx, params, run_forever: bool) -> None:
             render(snap, cfg, monitor.interfaces),
             console=console,
             refresh_per_second=15,
-            screen=False,
+            # Like `top`: enter the alternate screen buffer (clears the
+            # screen) and restore the terminal on exit, including on
+            # Ctrl-C. rich handles raw-mode / cursor save-restore for us.
+            screen=True,
         ) as live:
             if run_forever:
                 while True:
