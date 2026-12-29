@@ -1,6 +1,11 @@
-__pycache__/
-*.egg-info/
-dist/
-build/
-offline/
 .build/
+build/
+*.app/
+.DS_Store
+
+# Leftovers of the retired Python netstatus (not part of Nib)
+.venv/
+dist/
+offline/
+*.egg-info/
+__pycache__/

@@ -1,123 +1,58 @@
-# netstatus
+# Nib
 
-A pretty, real-time **network speed monitor** for the terminal. It shows your
-host's live **download / upload** throughput with animated meters and sparklines,
-plus a per-interface breakdown — all rendered with [`rich`](https://github.com/Textualize/rich).
+常驻 macOS 状态栏的系统实时状态工具。CPU（E 核 / P 核）、GPU、内存、网络四项指标在状态栏里以「标签 + 竖条」实时显示，点击展开详情面板。
 
-```
-╭──────────────────────────────────────────────────────────────────────────────╮
-│ ● Network Monitor   host greenedeMacBook-Pro-2.local   ifaces en0            │
-│ uptime 00:01:23   83 samples                                                │
-╰──────────────────────────────────────────────────────────────────────────────╯
-╭────────────── Download ──────────────╮ ╭────────────── Upload ───────────────╮
-│ ⬇                                    │ ║ ⬆                                    │
-│ 19.0 MB/s   peak 45.2 MB/s           │ ║  1.9 MB/s   peak  8.9 MB/s          │
-│ ████████████████████████             │ ║ ██████░░░░░░░░░░░░░░░░░░░░░░░░░░   │
-│ ▁▂▄▆█▇▅▃▂▁▂▄█▇▅▃                     │ ║ ▁▁▂▁▃▂▁▁▂▃▁▂▃                      │
-│ total 1.1 GB                         │ ║ total 340 MB                         │
-╰──────────────────────────────────────────╯ ╰──────────────────────────────────╯
-Interfaces
- Interface  Download     Upload    Activity           Rx total    Tx total
- en0        19.0 MB/s   1.9 MB/s   ████████████████   1.1 GB      340 MB
- utun4       0.3 MB/s   0.1 MB/s   ▁░░░░░░░░░░░░░░░   12.4 MB     8.1 MB
-```
+## 界面
 
-## Install
+**状态栏图标**（默认四项全开，可在设置里增减）：
 
-```bash
-# dependencies
-pip install -r requirements.txt      # psutil, rich, click
-
-# (optional) install the `netstatus` command on your PATH
-pip install .
-```
-
-No install? Just run it from the repo:
-
-```bash
-python -m netstatus
-# or the convenience launcher:
-./netstatus.sh
-```
-
-## Usage
-
-| Command | What it does |
+| 标签 | 竖条含义 |
 | --- | --- |
-| `netstatus` | Live dashboard (default). `Ctrl-C` to quit. |
-| `netstatus list` | One-shot table of all interfaces + current throughput. |
-| `netstatus once` | Print a single snapshot (dashboard or `--json`). |
-| `netstatus version` | Print version. |
+| CPU | 全部核心的使用率 |
+| GPU | GPU 使用率 |
+| MEM | 内存占用率 |
+| NET | 两根细条：下载 / 上传速率占链路速率的比例 |
 
-Common options (work for the dashboard and for `list` / `once`):
+**弹出面板**（点击图标展开或收起）：
 
-| Option | Meaning | Default |
-| --- | --- | --- |
-| `-i, --interface NAME` | Interface(s) to watch; repeatable & comma-separated. | auto-detect |
-| `-u, --unit {bytes,bits}` | Display units. | `bytes` |
-| `-t, --top N` | How many interfaces to list. | `6` |
-| `--history N` | Sparkline / peak window (samples). | `60` |
-| `--bar-width N` | Width of the rate meters. | `32` |
-| `--title TEXT` | Dashboard title. | `Network Monitor` |
-| `-q, --quiet` | Hide the per-interface table. | off |
-| `--interval SEC` | Refresh interval (dashboard only). | `1.0` |
+- **CPU**：E 核、P 核使用率，60 秒曲线，热量状态、平均负载、运行时长
+- **GPU**：GPU 使用率、GPU 内存占用
+- **内存**：已锁定 / 活跃 / 已压缩 / 空闲
+- **网络**：实时下载、上传速率与曲线，接口、IP 地址、链路速率，本次启动 / 今日流量、峰值
 
-### Examples
+面板底部的「设置」可以调整状态栏显示哪些指标、刷新间隔（0.5 / 1 / 2 / 5 秒）和开机自启；「退出」关闭 Nib。
+
+## 安装
+
+需要 macOS 13 及以上，以及 Xcode 或 Command Line Tools。
 
 ```bash
-# Watch a specific interface, refresh 2×/s
-netstatus -i en0 --interval 0.5
-
-# Watch several interfaces at once
-netstatus -i en0,en1,utun4
-
-# Show bits instead of bytes
-netstatus -u bits
-
-# One-shot JSON snapshot (great for scripts / dashboards)
-netstatus once --json
-
-# Quick one-time read of every interface
-netstatus list
+./build.sh --release
+cp -R build/Nib.app /Applications/
+open /Applications/Nib.app
 ```
 
-## How it works
+Nib 没有 Dock 图标，只在状态栏显示。打开面板设置里的「开机自启」后，每次登录会自动运行。
 
-* **Data**: `psutil.net_io_counters(pernic=True)` gives cumulative byte counters
-  per interface since boot. A rate is simply `Δbytes / Δt`; the tool keeps a small
-  rolling window for the sparkline and tracks running peaks.
-* **UI**: everything pretty is [`rich`](https://github.com/Textualize/rich)
-  (`Live`, `Panel`, `Table`, `Text`) — no manual terminal drawing.
-* **CLI**: [`click`](https://click.palletsprojects.com/) for friendly, auto-documented
-  commands and options.
+## 资源占用
 
-This deliberately leans on mature third-party libraries rather than reinventing
-counters, formatting, or TUI rendering.
+- 只用公开 API 直接读取内核计数（Mach、IOKit、getifaddrs、SystemConfiguration），不启动子进程，不开后台线程。
+- 默认每秒采样一次，一次采样是几次系统调用。
+- 状态栏图标只在数值变化到肉眼可见的程度时才重绘。
+- 面板关闭时不创建任何 SwiftUI 视图，没有界面刷新开销。
 
-## Layout
+## 开发
 
-```
-netstatus/
-├── netstatus/
-│   ├── __init__.py      version metadata
-│   ├── __main__.py      `python -m netstatus` entry point
-│   ├── cli.py           click CLI (list / once / version / dashboard)
-│   ├── monitor.py       sampling + rate math (NetworkMonitor, Snapshot)
-│   ├── ui.py            rich dashboard rendering
-│   └── utils.py         byte formatting, sparkline, interface detection
-├── requirements.txt
-├── pyproject.toml       installable package + `netstatus` console script
-└── netstatus.sh         no-install launcher
+```bash
+swift build                                         # 编译
+swift test                                          # 单元测试（NibKit）
+build/Nib.app/Contents/MacOS/Nib --sample --count 5 # 文本模式输出采样结果
 ```
 
-## Notes
+- `Sources/NibKit`：采样、快照模型、格式化、偏好设置，不含界面，可单独测试
+- `Sources/Nib`：状态栏图标、弹出面板、程序入口
+- `Tests/NibKitTests`：采样与格式化的单元测试
 
-* No superuser required — `psutil` reads interface counters without root.
-* Auto-detection picks interfaces that currently hold a routable IPv4 address
-  (on macOS this is usually `en0`); pass `-i` to override.
-* Rates are computed from the actual elapsed wall time between samples, so a
-  slow refresh still reports an accurate average.
+## 致谢
 
-## License
-
-MIT
+CPU、GPU、内存的采样方法，以及状态栏图标和面板的视觉设计改编自 [omlx](https://github.com/jundot/omlx)（Apache-2.0）。
