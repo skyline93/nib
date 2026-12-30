@@ -3,17 +3,18 @@ import Combine
 import NibKit
 import SwiftUI
 
-/// Owns the status item and its popover. Every enabled metric renders as
-/// one tag+bar segment inside a single status item, so enabling several
-/// doesn't scatter them across the menu bar. The glyph re-rasters only when
-/// a pixel-quantized bar level changes, and the popover's hosting
-/// controller exists only while it is open — a closed popover costs no
+/// Owns the status item, its popover and its right-click menu. Every enabled
+/// metric renders as one tag+bar segment inside a single status item, so
+/// enabling several doesn't scatter them across the menu bar. The glyph
+/// re-rasters only when a pixel-quantized bar level changes, and the popover's
+/// hosting controller exists only while it is open — a closed popover costs no
 /// SwiftUI updates at all.
 final class StatusItemController: NSObject, NSPopoverDelegate {
 
     private let model: AppModel
     private let statusItem: NSStatusItem
     private let popover = NSPopover()
+    private lazy var menu = makeMenu()
     private var signature: String?
     private var lastClosed: Date?
     private var cancellables = Set<AnyCancellable>()
@@ -26,6 +27,9 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         if let button = statusItem.button {
             button.target = self
             button.action = #selector(statusButtonClicked(_:))
+            // Left click toggles the popover; right click — or Control-click,
+            // the Mac's other secondary click — opens the menu instead.
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.setAccessibilityLabel("Nib 系统状态")
         }
 
@@ -122,9 +126,45 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         }
     }
 
+    // MARK: - Menu
+
+    /// The right-click menu: the only place for settings and quit. The
+    /// popover itself shows nothing but metrics.
+    private func makeMenu() -> NSMenu {
+        let menu = NSMenu()
+        let settings = NSMenuItem(
+            title: "设置…",
+            action: #selector(openSettings(_:)),
+            keyEquivalent: ""
+        )
+        settings.target = self
+        menu.addItem(settings)
+        menu.addItem(.separator())
+        // No target: the action travels the responder chain to NSApp.
+        menu.addItem(NSMenuItem(
+            title: "退出 Nib",
+            action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: ""
+        ))
+        return menu
+    }
+
+    @objc private func openSettings(_ sender: Any?) {
+        model.refreshLaunchAtLogin()
+        NSApp.showSettings()
+    }
+
     // MARK: - Popover
 
     @objc private func statusButtonClicked(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        let isSecondary = event?.type == .rightMouseUp
+            || event?.modifierFlags.contains(.control) == true
+        if isSecondary {
+            showMenu(relativeTo: sender)
+            return
+        }
+
         if popover.isShown {
             popover.performClose(nil)
             return
@@ -137,9 +177,23 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         show(relativeTo: sender)
     }
 
+    private func showMenu(relativeTo button: NSStatusBarButton) {
+        // The transient popover would close anyway once the menu or the
+        // Settings window takes focus; closing it here keeps that deliberate.
+        if popover.isShown {
+            popover.performClose(nil)
+        }
+        menu.popUp(
+            positioning: nil,
+            at: NSPoint(x: 0, y: button.bounds.maxY + 5),
+            in: button
+        )
+    }
+
     private func show(relativeTo button: NSStatusBarButton) {
-        model.refreshLaunchAtLogin()
-        let hosting = NSHostingController(rootView: PopoverView(model: model))
+        let hosting = NSHostingController(
+            rootView: PopoverView(model: model, preferences: model.preferences)
+        )
         // Track the SwiftUI fitting size so the popover follows the fixed
         // panel width instead of the default frame it opens with.
         hosting.sizingOptions = [.preferredContentSize]

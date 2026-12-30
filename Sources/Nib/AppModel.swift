@@ -7,7 +7,6 @@ import NibKit
 final class AppModel: ObservableObject {
 
     let preferences: Preferences
-    let popover = PopoverState()
 
     @Published private(set) var snapshot = SystemSnapshot()
     @Published private(set) var launchAtLogin = LaunchAtLogin.isEnabled
@@ -67,9 +66,4 @@ final class AppModel: ObservableObject {
         self.snapshot = snapshot
         onSample?(snapshot)
     }
-}
-
-/// UI state that only matters while the popover is open.
-final class PopoverState: ObservableObject {
-    @Published var showsSettings = false
 }
